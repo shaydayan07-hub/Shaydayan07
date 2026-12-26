@@ -3853,7 +3853,8 @@ function dFighter(){const f=newFighter();f.maxHp=f.hp=100;f.dmgMult=1;f.dodgeFai
 function dApplySpeed(){const s=dSpd(DUEL.tier),b=DUEL.BASE;for(const f of [P,B]){f.WIND=b.W/s;f.IMP=f.TOT=b.I/s;f.regenSec=b.R/s}CFG.CHARGE_STEP=b.C/s;CFG.COOLDOWN=b.CD/s}
 function dSer(f){const o={};for(const k of DK){const v=f[k];o[k]=v&&typeof v==='object'?JSON.parse(JSON.stringify(v)):v}return o}
 function dApply(f,o){for(const k of DK)f[k]=o[k]===undefined?null:o[k];if(f.hp>0)f.vis.fall=0}
-const DLAG=+(DQ.get('lag')||0);function dSend(m){const go=()=>{try{if(DUEL.conn&&DUEL.conn.open)DUEL.conn.send(m)}catch(e){}};if(DLAG)setTimeout(go,DLAG*(0.8+Math.random()*0.4));else go()}
+const DLAG=+(DQ.get('lag')||0);function dSendNow(m){if(DUEL.via==='mq'){mqSend(m);return}try{if(DUEL.conn&&DUEL.conn.open)DUEL.conn.send(m)}catch(e){}}
+function dSend(m){if(DLAG)setTimeout(()=>dSendNow(m),DLAG*(0.8+Math.random()*0.4));else dSendNow(m)}
 function dLevel(){const base=LEVELS.find(l=>l.c==='skeleton');return Object.assign({},base,{hp:100,dmg:1,php:0,pdm:0})}
 function dNeutral(){ // equal players: no gear, no hero upgrades, no power-ups, no combos
   try{eco.eq={};eco.col={};eco.pu={blizzard:0,freeze:0,shield:0,madness:0};eco.puSel=[]}catch(e){}
@@ -3884,7 +3885,7 @@ function dHostTick(){
   const n0=events.length;
   if(state==='play'&&readyT>0){readyT-=DT;dHostSend(n0);return}
   time+=DT;
-  let inB=DUEL.rin;if(state==='play'){const q=DUEL.q;if(q.length>4)q.splice(0,q.length-2);const x=q.shift();if(x){DUEL.rin={dir:x.d||null,atk:!!x.a,blk:!!x.b};DUEL.ack=x.s}inB=DUEL.rin}
+  let inB=DUEL.rin;if(state==='play'){const q=DUEL.q;if(q.length>6)q.splice(0,q.length-3);const x=q.shift();if(x){DUEL.rin={dir:x.d||null,atk:!!x.a,blk:!!x.b};DUEL.ack=x.s}inB=DUEL.rin}
   const inP=state==='play'?dLocalInput():NO;DUEL.lastIn=inP;
   if(state==='play'){DUEL.clock+=DT;const nt=Math.floor(DUEL.clock/DUEL.TI);if(nt>DUEL.tier){DUEL.tier=nt;dApplySpeed();dAnnounce()}}
   step(inP,state==='play'?inB:NO);
@@ -3892,7 +3893,7 @@ function dHostTick(){
   if(state==='ko'){koT+=DT;if(koT>3.2)dRound(false)}
   dHostSend(n0);
 }
-function dHostSend(n0){const ev=events.slice(n0).map(dEvOut);const i=DUEL.lastIn||NO;
+function dHostSend(n0){(DUEL.evb=DUEL.evb||[]).push(...events.slice(n0).map(dEvOut));DUEL.hn=(DUEL.hn||0)+1;if(DUEL.via==='mq'&&DUEL.hn%2)return;const ev=DUEL.evb;DUEL.evb=[];const i=DUEL.lastIn||NO;
   dSend({t:'s',P:dSer(P),B:dSer(B),ack:DUEL.ack,rt:readyT,st:state,ko:koT,sl:slow,tr:DUEL.tier,ck:DUEL.clock,sc:DUEL.score,rn:DUEL.round,ev,hi:{d:i.dir,a:i.atk,b:i.blk}})}
 function dGuestApply(s){
   if(s.rn!==DUEL.rn){DUEL.rn=s.rn;reset(dLevel());P=dFighter();B=dFighter();texts.length=0;resultShown=false;DUEL.hist.length=0}
@@ -3910,11 +3911,11 @@ function dGuestTick(){
   if(DUEL.snap){const s=DUEL.snap;DUEL.snap=null;dGuestApply(s)}
   if(state==='play'&&readyT>0){readyT-=DT;return}
   time+=DT;
-  const inp=state==='play'?dLocalInput():NO;DUEL.seq++;dSend({t:'i',s:DUEL.seq,d:inp.dir,a:inp.atk,b:inp.blk});DUEL.hist.push([DUEL.seq,inp]);if(DUEL.hist.length>90)DUEL.hist.shift();
+  const inp=state==='play'?dLocalInput():NO;DUEL.seq++;{const im={t:'i',s:DUEL.seq,d:inp.dir,a:inp.atk,b:inp.blk};if(DUEL.via==='mq'){(DUEL.ib=DUEL.ib||[]).push(im);if(DUEL.ib.length>=2){dSend({t:'I',a:DUEL.ib});DUEL.ib=[]}}else dSend(im)}DUEL.hist.push([DUEL.seq,inp]);if(DUEL.hist.length>90)DUEL.hist.shift();
   stepFighter(P,inp);const n=events.length;stepFighter(B,state==='play'?DUEL.rin:NO);events.length=n;
   if(state==='ko')koT+=DT;
 }
-const _tick0=tick;tick=function(){if(!DUEL.on)return _tick0();if(DUEL.role==='host')dHostTick();else dGuestTick()};
+const _tick0=tick;tick=function(){if(!DUEL.on)return _tick0();if(Date.now()-(DUEL.rx||Date.now())>8000){dLost();return}if(DUEL.role==='host')dHostTick();else dGuestTick()};
 const _hud0=drawHUD;drawHUD=function(g){_hud0(g);if(!DUEL.on)return;
   const s=Math.min(W,H),y=H*0.115;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.font=`900 ${Math.round(s*0.045)}px Rubik,system-ui,sans-serif`;ctx.lineWidth=5;ctx.strokeStyle='rgba(0,0,0,0.7)';
@@ -3943,32 +3944,53 @@ function dHome(msg){const d=dEl();d.classList.remove('hide');d.innerHTML=`<h1>BO
 function dPeerOpts(){const ps=DQ.get('ps');if(!ps)return{debug:1};const [h,p]=ps.split(':');return{host:h,port:+p||9000,path:'/',secure:false,debug:1}}
 const dId=c=>'sdboxduel-'+c;
 const dSt=t=>{const e=document.getElementById('dSt');if(e)e.innerHTML=t};
+// ---- relay (MQTT over WebSocket) used when a direct phone-to-phone link can't be made ----
+const MQB=DQ.get('mq')?[DQ.get('mq')]:['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'];
+const NORTC=DQ.get('nortc')==='1';
+function mqLoad(cb){if(window.mqtt)return cb();const e=document.createElement('script');e.src='mqtt.min.js';e.onload=cb;e.onerror=()=>{};document.head.appendChild(e)}
+const mqT=r=>'sdboxduel/v1/'+DUEL.code+'/'+r;
+function mqOpen(role){const M=DUEL.mq={cl:[],best:null,role};mqLoad(()=>{for(const url of MQB){try{
+  const c=mqtt.connect(url,{clean:true,connectTimeout:8000,reconnectPeriod:2000,keepalive:20,clientId:'sd'+Math.random().toString(36).slice(2,10)});M.cl.push(c);
+  c.on('connect',()=>{c.subscribe(mqT(role),{qos:0});if(role==='g')c.publish(mqT('h'),'{"t":"hello"}')});
+  c.on('message',(tp,buf)=>{let m;try{m=JSON.parse(buf.toString())}catch(e){return}if(!M.best)M.best=c;if(c!==M.best)return;dOnData(m,'mq')});
+  c.on('error',()=>{})}catch(e){}}
+  if(role==='g'){clearInterval(DUEL.hiT);DUEL.hiT=setInterval(()=>{if(DUEL.on||M.best){clearInterval(DUEL.hiT);return}for(const c of M.cl)if(c.connected)c.publish(mqT('h'),'{"t":"hello"}')},1000)}})}
+function mqSend(m){const M=DUEL.mq;if(!M)return;const other=M.role==='h'?'g':'h',str=JSON.stringify(m);const cs=M.best?[M.best]:M.cl;for(const c of cs)if(c.connected)c.publish(mqT(other),str)}
 function dCreate(){const code=String(Math.floor(1000+Math.random()*9000));DUEL.code=code;
   const d=dEl();d.innerHTML=`<h1>BOXING DUEL</h1><div class="msg">Send this code to your friend</div><div class="code">${code}</div><button id="dSh">SHARE LINK</button><div class="msg" id="dSt">Connecting…</div><button class="s" id="dBk">BACK</button>`;
   document.getElementById('dBk').onclick=()=>location.reload();
   const link=location.origin+location.pathname+'?join='+code;
   document.getElementById('dSh').onclick=()=>{if(navigator.share)navigator.share({title:'Boxing Duel',text:'Fight me! Code '+code,url:link}).catch(()=>{});else{try{navigator.clipboard.writeText(link)}catch(e){}dSt('Link copied')}};
+  mqOpen('h');
   if(DUEL.peer)try{DUEL.peer.destroy()}catch(e){}
   const pr=new Peer(dId(code),dPeerOpts());DUEL.peer=pr;
-  pr.on('open',()=>{pr._ok=1;dSt('Waiting for your friend…<br><small>keep this screen open</small>')});
-  pr.on('disconnected',()=>{if(DUEL.on)return;dSt('Reconnecting…');setTimeout(()=>{try{if(pr.disconnected&&!pr.destroyed)pr.reconnect()}catch(e){}},500)});
-  pr.on('error',e=>{if(e.type==='unavailable-id'){if(!pr._ok)dCreate();else{dSt('Reconnecting…');setTimeout(()=>{try{if(pr.disconnected&&!pr.destroyed)pr.reconnect()}catch(x){}},3000)}}else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'||e.type==='socket-closed'){dSt('Reconnecting…');setTimeout(()=>{try{if(pr.disconnected&&!pr.destroyed)pr.reconnect()}catch(x){}},1500)}else dSt('Error: '+e.type)});
-  pr.on('connection',c=>{if(DUEL.on){c.close();return}dSt('Friend found, connecting…');c.on('open',()=>{if(DUEL.on){c.close();return}DUEL.conn=c;dStart('host')});c.on('data',m=>{if(c===DUEL.conn)dOnData(m)});c.on('close',()=>{if(c===DUEL.conn)dLost()})})}
+  pr.on('open',()=>{pr._ok=1;if(!DUEL.found)dSt('Waiting for your friend…<br><small>keep this screen open</small>')});
+  pr.on('disconnected',()=>{if(DUEL.on)return;setTimeout(()=>{try{if(pr.disconnected&&!pr.destroyed)pr.reconnect()}catch(e){}},800)});
+  pr.on('error',e=>{if(e.type==='unavailable-id'){if(!pr._ok)setTimeout(()=>{try{pr.destroy()}catch(x){}},0);else setTimeout(()=>{try{if(pr.disconnected&&!pr.destroyed)pr.reconnect()}catch(x){}},3000)}else setTimeout(()=>{try{if(pr.disconnected&&!pr.destroyed)pr.reconnect()}catch(x){}},1500)});
+  pr.on('connection',c=>{if(DUEL.on){c.close();return}DUEL.found=1;dSt('Friend found, connecting…');
+    c.on('open',()=>{if(DUEL.on){c.close();return}DUEL.conn=c;dStart('host','rtc')});c.on('data',m=>{if(c===DUEL.conn)dOnData(m,'rtc')});c.on('close',()=>{if(c===DUEL.conn&&DUEL.via==='rtc')dLost()})})}
 document.addEventListener('visibilitychange',()=>{const pr=DUEL.peer;if(document.visibilityState==='visible'&&pr&&!DUEL.on&&!pr.destroyed&&pr.disconnected){try{pr.reconnect()}catch(e){}}});
 function dJoin(code){code=(code||'').replace(/\D/g,'');if(code.length!==4){dHome('Enter the 4-digit code');return}DUEL.code=code;DUEL.jt=Date.now();
   const d=dEl();d.innerHTML=`<h1>BOXING DUEL</h1><div class="msg" id="dSt">Joining ${code}…</div><button class="s" id="dBk">BACK</button>`;document.getElementById('dBk').onclick=()=>location.reload();
+  mqOpen('g');
+  clearTimeout(DUEL.jgive);DUEL.jgive=setTimeout(()=>{if(!DUEL.on)dHome('Could not find game '+code+'.<br>Check the code and that your friend’s screen is open.')},45000);
+  if(NORTC)return;
   if(DUEL.peer)try{DUEL.peer.destroy()}catch(e){}
   const pr=new Peer(dPeerOpts());DUEL.peer=pr;
-  const tryC=()=>{if(DUEL.on||pr.destroyed)return;if(Date.now()-DUEL.jt>40000){dHome('Could not find game '+code+'.<br>Check the code and that your friend’s screen is open.');try{pr.destroy()}catch(e){}return}
-    try{if(DUEL.conn)DUEL.conn.close()}catch(e){}
-    const c=pr.connect(dId(code),{reliable:true,serialization:'json'});DUEL.conn=c;c.on('open',()=>{if(!DUEL.on&&DUEL.conn===c)dStart('guest')});c.on('data',m=>{if(c===DUEL.conn)dOnData(m)});c.on('close',()=>{if(c===DUEL.conn&&DUEL.on)dLost()});
-    clearTimeout(DUEL.jto);DUEL.jto=setTimeout(()=>{if(!DUEL.on){dSt('Still looking for game '+code+'…');tryC()}},5000)};
+  const tryC=()=>{if(DUEL.on||pr.destroyed)return;
+    const c=pr.connect(dId(code),{reliable:true,serialization:'json'});DUEL.conn=c;c.on('open',()=>{if(DUEL.conn===c)dSt('Connected, starting…')});c.on('data',m=>{if(c===DUEL.conn)dOnData(m,'rtc')});c.on('close',()=>{if(c===DUEL.conn&&DUEL.on&&DUEL.via==='rtc')dLost()})};
   pr.on('open',tryC);
   pr.on('disconnected',()=>{if(!DUEL.on)try{pr.reconnect()}catch(e){}});
-  pr.on('error',e=>{if(DUEL.on)return;if(e.type==='peer-unavailable'){dSt('Looking for game '+code+'…<br><small>ask your friend to keep the game screen open</small>');clearTimeout(DUEL.jto);DUEL.jto=setTimeout(tryC,2500)}else dSt('Error: '+e.type+' – retrying…')})}
-function dOnData(m){if(!m)return;if(m.t==='s'){DUEL.snap=m}else if(m.t==='i'){DUEL.q.push(m)}}
+  pr.on('error',e=>{if(DUEL.on)return;if(e.type==='peer-unavailable'){clearTimeout(DUEL.jto);DUEL.jto=setTimeout(tryC,3000)}})}
+function dOnData(m,src){if(!m)return;DUEL.rx=Date.now();
+  if(m.t==='hello'){if(DUEL.mq&&DUEL.mq.role==='h'){mqSend({t:'hello'});if(!DUEL.found){DUEL.found=1;dSt('Friend found, connecting…')}
+      if(!DUEL.on&&!DUEL.fb)DUEL.fb=setTimeout(()=>{if(!DUEL.on)dStart('host','mq')},NORTC?300:4000)}
+    else dSt('Game found, connecting…');return}
+  if(m.t==='s'){if(!DUEL.on&&DUEL.mq&&DUEL.mq.role==='g')dStart('guest',src);if(src!==DUEL.via)return;DUEL.snap=m}
+  else if(m.t==='i'){if(src===DUEL.via)DUEL.q.push(m)}
+  else if(m.t==='I'){if(src===DUEL.via)for(const x of m.a)DUEL.q.push(x)}}
 function dLost(){if(!DUEL.on)return;DUEL.on=false;state='menu';dHome('Your friend left the game.<br>Score: YOU '+DUEL.score[0]+' : '+DUEL.score[1]+' RIVAL')}
-function dStart(role){DUEL.role=role;DUEL.on=true;dEl().classList.add('hide');dNeutral();
+function dStart(role,via){DUEL.role=role;DUEL.via=via||'rtc';DUEL.on=true;DUEL.rx=Date.now();clearTimeout(DUEL.jgive);dEl().classList.add('hide');dNeutral();
   document.querySelectorAll('.g2o,.pm-o,#heroScr,#claimScr,#promoScr,#sackPop').forEach(e=>e.classList.add('hide'));
   if(role==='host')dRound(true);else{reset(dLevel());P=dFighter();B=dFighter();state='play';readyT=2.6;lvIntro=null;ov.classList.add('hide')}
   try{music&&music.start&&music.start()}catch(e){}}
