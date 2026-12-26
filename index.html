@@ -3929,32 +3929,43 @@ function dUI(){
   #dl h1{font-size:44px;margin:0 0 6px;letter-spacing:2px;color:#ffd24a;text-shadow:0 4px 0 #000}
   #dl button{font:800 22px Rubik,system-ui,sans-serif;padding:16px 34px;border-radius:16px;border:0;background:#ffd24a;color:#2a1500;min-width:230px;box-shadow:0 5px 0 #8a5a00}
   #dl button.s{background:#2d2d3a;color:#fff;box-shadow:0 5px 0 #000}
-  #dl input{font:900 34px Rubik,system-ui,sans-serif;width:200px;text-align:center;text-transform:uppercase;padding:10px;border-radius:12px;border:2px solid #ffd24a;background:#000;color:#ffd24a;letter-spacing:8px}
+  #dl input{font:900 40px Rubik,system-ui,sans-serif;width:240px;box-sizing:border-box;text-align:center;text-transform:uppercase;padding:10px;border-radius:12px;border:2px solid #ffd24a;background:#000;color:#ffd24a;letter-spacing:8px}
   #dl .code{font:900 64px Rubik,system-ui,sans-serif;letter-spacing:12px;color:#ffd24a}
   #dl .msg{font-size:17px;opacity:.85;max-width:360px;line-height:1.4}
   #dl.hide{display:none}`;document.head.appendChild(st);
-  const d=document.createElement('div');d.id='dl';document.body.appendChild(d);dHome();
+  const d=document.createElement('div');d.id='dl';document.body.appendChild(d);for(const ev of ['keydown','keyup','touchstart','touchmove','touchend','pointerdown','pointerup','mousedown','mouseup'])d.addEventListener(ev,e=>e.stopPropagation());dHome();
 }
 const dEl=()=>document.getElementById('dl');
 function dHome(msg){const d=dEl();d.classList.remove('hide');d.innerHTML=`<h1>BOXING DUEL</h1><div class="msg">${msg||'1 vs 1 · same power for both players'}</div>
-  <button id="dCr">CREATE GAME</button><div class="msg">or join a friend's game:</div><input id="dCode" maxlength="4" placeholder="CODE"><button id="dJn" class="s">JOIN</button>`;
-  document.getElementById('dCr').onclick=dCreate;document.getElementById('dJn').onclick=()=>dJoin(document.getElementById('dCode').value)}
-function dPeerOpts(){const ps=DQ.get('ps');if(!ps)return{debug:0};const [h,p]=ps.split(':');return{host:h,port:+p||9000,path:'/',secure:false,debug:0}}
-const dId=c=>'sdboxduel-'+c.toUpperCase();
-function dCreate(){const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';const code=Array.from({length:4},()=>A[Math.floor(Math.random()*A.length)]).join('');DUEL.code=code;
+  <button id="dCr">CREATE GAME</button><div class="msg">or join a friend's game:</div><input id="dCode" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="0000"><button id="dJn" class="s">JOIN</button>`;
+  const inp=document.getElementById('dCode');inp.addEventListener('input',()=>{inp.value=inp.value.replace(/\D/g,'').slice(0,4);if(inp.value.length===4){inp.blur();dJoin(inp.value)}});
+  document.getElementById('dCr').onclick=dCreate;document.getElementById('dJn').onclick=()=>dJoin(inp.value)}
+function dPeerOpts(){const ps=DQ.get('ps');if(!ps)return{debug:1};const [h,p]=ps.split(':');return{host:h,port:+p||9000,path:'/',secure:false,debug:1}}
+const dId=c=>'sdboxduel-'+c;
+const dSt=t=>{const e=document.getElementById('dSt');if(e)e.innerHTML=t};
+function dCreate(){const code=String(Math.floor(1000+Math.random()*9000));DUEL.code=code;
   const d=dEl();d.innerHTML=`<h1>BOXING DUEL</h1><div class="msg">Send this code to your friend</div><div class="code">${code}</div><button id="dSh">SHARE LINK</button><div class="msg" id="dSt">Connecting…</div><button class="s" id="dBk">BACK</button>`;
   document.getElementById('dBk').onclick=()=>location.reload();
   const link=location.origin+location.pathname+'?join='+code;
-  document.getElementById('dSh').onclick=()=>{if(navigator.share)navigator.share({title:'Boxing Duel',text:'Fight me! Code '+code,url:link}).catch(()=>{});else{try{navigator.clipboard.writeText(link)}catch(e){}document.getElementById('dSt').textContent='Link copied'}};
+  document.getElementById('dSh').onclick=()=>{if(navigator.share)navigator.share({title:'Boxing Duel',text:'Fight me! Code '+code,url:link}).catch(()=>{});else{try{navigator.clipboard.writeText(link)}catch(e){}dSt('Link copied')}};
+  if(DUEL.peer)try{DUEL.peer.destroy()}catch(e){}
   const pr=new Peer(dId(code),dPeerOpts());DUEL.peer=pr;
-  pr.on('open',()=>{document.getElementById('dSt').textContent='Waiting for your friend…'});
-  pr.on('error',e=>{if(e.type==='unavailable-id')dCreate();else document.getElementById('dSt').textContent='Error: '+e.type});
-  pr.on('connection',c=>{if(DUEL.conn){c.close();return}DUEL.conn=c;c.on('open',()=>dStart('host'));c.on('data',dOnData);c.on('close',dLost)})}
-function dJoin(code){code=(code||'').trim().toUpperCase();if(code.length!==4){dHome('Enter the 4-letter code');return}DUEL.code=code;
+  pr.on('open',()=>{pr._ok=1;dSt('Waiting for your friend…<br><small>keep this screen open</small>')});
+  pr.on('disconnected',()=>{if(DUEL.on)return;dSt('Reconnecting…');setTimeout(()=>{try{if(pr.disconnected&&!pr.destroyed)pr.reconnect()}catch(e){}},500)});
+  pr.on('error',e=>{if(e.type==='unavailable-id'){if(!pr._ok)dCreate();else{dSt('Reconnecting…');setTimeout(()=>{try{if(pr.disconnected&&!pr.destroyed)pr.reconnect()}catch(x){}},3000)}}else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'||e.type==='socket-closed'){dSt('Reconnecting…');setTimeout(()=>{try{if(pr.disconnected&&!pr.destroyed)pr.reconnect()}catch(x){}},1500)}else dSt('Error: '+e.type)});
+  pr.on('connection',c=>{if(DUEL.on){c.close();return}dSt('Friend found, connecting…');c.on('open',()=>{if(DUEL.on){c.close();return}DUEL.conn=c;dStart('host')});c.on('data',m=>{if(c===DUEL.conn)dOnData(m)});c.on('close',()=>{if(c===DUEL.conn)dLost()})})}
+document.addEventListener('visibilitychange',()=>{const pr=DUEL.peer;if(document.visibilityState==='visible'&&pr&&!DUEL.on&&!pr.destroyed&&pr.disconnected){try{pr.reconnect()}catch(e){}}});
+function dJoin(code){code=(code||'').replace(/\D/g,'');if(code.length!==4){dHome('Enter the 4-digit code');return}DUEL.code=code;DUEL.jt=Date.now();
   const d=dEl();d.innerHTML=`<h1>BOXING DUEL</h1><div class="msg" id="dSt">Joining ${code}…</div><button class="s" id="dBk">BACK</button>`;document.getElementById('dBk').onclick=()=>location.reload();
+  if(DUEL.peer)try{DUEL.peer.destroy()}catch(e){}
   const pr=new Peer(dPeerOpts());DUEL.peer=pr;
-  pr.on('open',()=>{const c=pr.connect(dId(code),{reliable:true,serialization:'json'});DUEL.conn=c;c.on('open',()=>dStart('guest'));c.on('data',dOnData);c.on('close',dLost)});
-  pr.on('error',e=>{dHome(e.type==='peer-unavailable'?'No game with code '+code:'Error: '+e.type)})}
+  const tryC=()=>{if(DUEL.on||pr.destroyed)return;if(Date.now()-DUEL.jt>40000){dHome('Could not find game '+code+'.<br>Check the code and that your friend’s screen is open.');try{pr.destroy()}catch(e){}return}
+    try{if(DUEL.conn)DUEL.conn.close()}catch(e){}
+    const c=pr.connect(dId(code),{reliable:true,serialization:'json'});DUEL.conn=c;c.on('open',()=>{if(!DUEL.on&&DUEL.conn===c)dStart('guest')});c.on('data',m=>{if(c===DUEL.conn)dOnData(m)});c.on('close',()=>{if(c===DUEL.conn&&DUEL.on)dLost()});
+    clearTimeout(DUEL.jto);DUEL.jto=setTimeout(()=>{if(!DUEL.on){dSt('Still looking for game '+code+'…');tryC()}},5000)};
+  pr.on('open',tryC);
+  pr.on('disconnected',()=>{if(!DUEL.on)try{pr.reconnect()}catch(e){}});
+  pr.on('error',e=>{if(DUEL.on)return;if(e.type==='peer-unavailable'){dSt('Looking for game '+code+'…<br><small>ask your friend to keep the game screen open</small>');clearTimeout(DUEL.jto);DUEL.jto=setTimeout(tryC,2500)}else dSt('Error: '+e.type+' – retrying…')})}
 function dOnData(m){if(!m)return;if(m.t==='s'){DUEL.snap=m}else if(m.t==='i'){DUEL.q.push(m)}}
 function dLost(){if(!DUEL.on)return;DUEL.on=false;state='menu';dHome('Your friend left the game.<br>Score: YOU '+DUEL.score[0]+' : '+DUEL.score[1]+' RIVAL')}
 function dStart(role){DUEL.role=role;DUEL.on=true;dEl().classList.add('hide');dNeutral();
