@@ -1752,7 +1752,7 @@ function resolveHit(a,d){if(triv&&a===P){trivHit(a);return}if(wsp&&a===P){waspHi
     if(d.action==='charge'||(d.action==='punch'&&!d.punch.resolved)){d.action='idle';d.punch=null;d.chargeT=0;kind='hit';intr=true}
     d.stun=CFG.STUN;
     if(a===P&&d!==P&&LV&&!tut.active&&!triv&&!wsp&&!dwf){P._lt=p.type;P.combo=p.fast?(P.combo||0)+1:0;if(p.fast)addText('COMBO x'+(P.combo+1),W/2,H*0.22,'#ffd24a',34+P.combo*4,'combo');
-      if(P.combo<(P.comboMax||COMBO.max)){P.comboUntil=time+COMBO.win;d.stun=Math.max(d.stun,COMBO.win+0.15)}else{P.comboUntil=0;P.combo=0;P.comboMax=0}}
+      if(p.fast){if(P.combo<(P.comboMax||COMBO.max)){P.comboUntil=time+COMBO.win;d.stun=Math.max(d.stun,COMBO.win+0.15)}else{P.comboUntil=0;P.combo=0;P.comboMax=0}}}
     if(a===P&&LV&&!tut.active)dmg=Math.round(spOnHit(d,p,dmg));
   }
   if(d===P&&kind==='hit'&&dmg>0){const lb=npNums('LUCKY BLOCK');if(lb){P.st.lbN=(P.st.lbN||0)+1;if(P.st.lbN>=Math.max(1,Math.round(lb[0]))){P.st.lbN=0;kind='block';dmg=0;P.stun=0;addText('LUCKY BLOCK!',W*0.25,H*0.2,'#9fdcff',26,'leech')}}}
