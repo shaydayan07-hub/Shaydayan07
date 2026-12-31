@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {GLTFLoader} from './jsm/loaders/GLTFLoader.js';
 const CW=540,CH=736;   // wide enough for a hook's reach   // render size of the enemy picture (same shape as the old video frames)
-const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'low-power'});
+const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:false,powerPreference:'low-power'});
 renderer.setPixelRatio(1);renderer.setSize(CW,CH,false);renderer.setClearColor(0x000000,0);
 renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.95;
 const canvas=renderer.domElement;canvas.complete=true;

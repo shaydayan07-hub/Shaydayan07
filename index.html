@@ -3958,7 +3958,10 @@ const menuCovers=()=>{if(document.getElementById('sackTut'))return true;const h=
 function frame(ts){
   requestAnimationFrame(frame);
   // screens where nothing needs 60 fps (result, death, claim screens...): draw at 30 fps to save battery and heat
-  if(!(state==='play'||state==='walk'||state==='approach'||state==='ko'||state==='menu')){if(ts-(frame.ld||0)<31)return}frame.ld=ts;
+  if(!(state==='play'||state==='walk'||state==='approach'||state==='ko'||state==='menu')){if(ts-(frame.ld||0)<31)return}
+  // 90/120 Hz screens: never draw more than 60 fps (the game is made for 60; more only heats the phone)
+  else if(ts-(frame.ld||0)<15.5)return;
+  frame.ld=ts;
   revD=revOn;
   const now=ts/1000,fdt=Math.min(0.1,now-last);last=now;
   // a full-screen menu covers the game: stop drawing it (saves battery/heat and keeps scrolling smooth)
